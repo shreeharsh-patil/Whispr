@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 : "${JAVA_HOME:?set JAVA_HOME to a JDK}"
 JDK="$JAVA_HOME"; command -v cygpath >/dev/null && JDK="$(cygpath -u "$JAVA_HOME")"
 OUT=build/host; mkdir -p "$OUT/obj"
-case "$(uname -s)" in MINGW*|MSYS*) MD=win32; LIB=bolipi_engine.dll; PIC=;; Darwin) MD=darwin; LIB=libbolipi_engine.dylib; PIC=-fPIC;; *) MD=linux; LIB=libbolipi_engine.so; PIC=-fPIC;; esac
+case "$(uname -s)" in MINGW*|MSYS*) MD=win32; LIB=whispr_engine.dll; PIC=;; Darwin) MD=darwin; LIB=libwhispr_engine.dylib; PIC=-fPIC;; *) MD=linux; LIB=libwhispr_engine.so; PIC=-fPIC;; esac
 FLAGS="-std=gnu11 -O3 -Wall -Wextra -Wno-psabi -Wno-format-truncation -fno-math-errno -fno-trapping-math -ffp-contract=fast $PIC"
 X86=; [ "$(uname -m)" = x86_64 ] && X86=-DBL_HAVE_AVX2
 for f in jni asr encoder decoder gemm memory pool tzf fbank vad lid mt; do

@@ -1,3 +1,3 @@
 # Called from C by name.
--keep class app.bolipi.speech.Native { native <methods>; }
--keep class app.bolipi.speech.EngineException { <init>(java.lang.String); }
+-keep class app.whispr.speech.Native { native <methods>; }
+-keep class app.whispr.speech.EngineException { <init>(java.lang.String); }

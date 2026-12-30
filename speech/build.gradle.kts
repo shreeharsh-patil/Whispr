@@ -4,7 +4,7 @@ plugins {
 }
 
 android {
-    namespace = "app.bolipi.speech"
+    namespace = "app.whispr.speech"
     compileSdk = 36
     ndkVersion = "28.2.13676358"
 
@@ -31,9 +31,9 @@ android {
     testOptions.unitTests.all {
         // The engine tests run on the PC against tools/build-host.sh's library; without it they are skipped.
         it.systemProperty("java.library.path", file("build/host").absolutePath)
-        it.systemProperty("bolipi.models", rootProject.file("models-cache").absolutePath)
-        it.systemProperty("bolipi.clips", (findProperty("bolipi.clips") ?: "").toString())
-        it.systemProperty("bolipi.sentences", (findProperty("bolipi.sentences") ?: "").toString())
+        it.systemProperty("whispr.models", rootProject.file("models-cache").absolutePath)
+        it.systemProperty("whispr.clips", (findProperty("whispr.clips") ?: "").toString())
+        it.systemProperty("whispr.sentences", (findProperty("whispr.sentences") ?: "").toString())
         it.testLogging { showStandardStreams = true }
     }
     lint { warningsAsErrors = true; disable += listOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion") }

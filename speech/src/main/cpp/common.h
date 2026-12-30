@@ -1,4 +1,4 @@
-/* Shared helpers of the Bolipi speech engine: scratch arena, thread pool, matrix kernels.
+/* Shared helpers of the Whispr speech engine: scratch arena, thread pool, matrix kernels.
  *
  * The network, file formats and decoding rules follow TinyASR (https://github.com/dkaraush/tinyasr,
  * revision c2e03f26442a, Apache-2.0). This is an independent C implementation, modified from that design. */

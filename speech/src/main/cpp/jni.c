@@ -1,4 +1,4 @@
-/* JNI bridge. Handles are pointers held by app.bolipi.speech.Native; strings cross as UTF-8 bytes (vocabulary pieces
+/* JNI bridge. Handles are pointers held by app.whispr.speech.Native; strings cross as UTF-8 bytes (vocabulary pieces
  * may hold characters that JNI's modified UTF-8 cannot carry). */
 #include <jni.h>
 
@@ -6,13 +6,13 @@
 #include "common.h"
 #include "mt.h"
 
-#define FN(ret, name) JNIEXPORT ret JNICALL Java_app_bolipi_speech_Native_##name
+#define FN(ret, name) JNIEXPORT ret JNICALL Java_app_whispr_speech_Native_##name
 #define UNUSED (void)c
 
 typedef struct { AsrModel *m; volatile int32_t cancel; } Model;
 
 static void fail(JNIEnv *e, const char *msg) {
-    jclass k = (*e)->FindClass(e, "app/bolipi/speech/EngineException");
+    jclass k = (*e)->FindClass(e, "app/whispr/speech/EngineException");
     if (k) (*e)->ThrowNew(e, k, msg);
 }
 static jbyteArray bytes(JNIEnv *e, const char *s, size_t n) {

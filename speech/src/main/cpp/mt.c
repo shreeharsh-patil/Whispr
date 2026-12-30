@@ -357,6 +357,16 @@ int mt_translate(Mt *m, const int32_t *src, int n, int reserved, int32_t *out, i
         for (int j = BL_MAX(1, reserved); j < m->vocab; j++) if (logit[j] > logit[best]) best = j;
         if (best == 0) break;
         out[len++] = last = best;
+        /* Guard against degenerate greedy repetition loops (same 1..4-token n-gram 4 times in a row). */
+        int looped = 0;
+        for (int k = 1; k <= 4 && 4 * k <= len; k++) {
+            int same = 1;
+            for (int r = 1; r < 4 && same; r++)
+                for (int j = 0; j < k && same; j++)
+                    if (out[len - k + j] != out[len - (r + 1) * k + j]) same = 0;
+            if (same) { len -= 3 * k; looped = 1; break; }
+        }
+        if (looped) break;
     }
     arena_reset(&m->ar, mark);
     return cancelled(m) ? -1 : len;

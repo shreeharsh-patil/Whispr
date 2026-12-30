@@ -18,5 +18,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "Bolipi"
+rootProject.name = "Whispr"
 include(":app", ":speech", ":refine")
