@@ -11,11 +11,11 @@ plugins {
 val keys = Properties().apply { rootProject.file("keystore.properties").takeIf { it.exists() }?.inputStream()?.use { load(it) } }
 
 android {
-    namespace = "app.bolipi"
+    namespace = "app.whispr"
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "app.bolipi"
+        applicationId = "app.whispr"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

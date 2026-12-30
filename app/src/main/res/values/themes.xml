@@ -1,6 +1,6 @@
 <resources>
     <color name="window">#FFF6F7FB</color>
-    <style name="Theme.Bolipi" parent="android:Theme.Material.Light.NoActionBar">
+    <style name="Theme.Whispr" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/window</item>
     </style>
 </resources>

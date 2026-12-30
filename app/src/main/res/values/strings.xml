@@ -133,6 +133,7 @@
     <string name="translate_none">Write what I said, in the language I said it</string>
     <string name="translate_files">Needed for your languages</string>
     <string name="translate_missing">Tap Download to finish the set-up</string>
+    <string name="translate_add_source">You only have %1$s switched on. Enable the language you want to speak in Languages so Whispr can detect and translate it.</string>
     <string name="translate_other">No longer needed</string>
     <string name="direction">%1$s to %2$s</string>
 
