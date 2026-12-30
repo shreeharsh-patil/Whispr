@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Its own process: a fault in native code or a memory kill must not take the overlay or the recording with it. -->
+        <service
+            android:name=".EngineService"
+            android:exported="false"
+            android:process=":engine" />
+    </application>
+</manifest>
