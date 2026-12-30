@@ -1,4 +1,4 @@
-package app.bolipi.refine
+package app.whispr.refine
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

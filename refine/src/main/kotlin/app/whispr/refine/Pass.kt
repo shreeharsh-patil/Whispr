@@ -1,4 +1,4 @@
-package app.bolipi.refine
+package app.whispr.refine
 
 /** One text on its way through the steps. */
 internal class Pass(val t: MutableList<Token>, private val o: RefineOptions, private val lang: Language) {

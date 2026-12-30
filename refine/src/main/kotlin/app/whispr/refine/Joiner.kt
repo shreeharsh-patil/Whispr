@@ -1,4 +1,4 @@
-package app.bolipi.refine
+package app.whispr.refine
 
 /** Fits dictated text between what already stands around the cursor. */
 object Joiner {

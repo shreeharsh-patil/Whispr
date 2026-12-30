@@ -1,4 +1,4 @@
-package app.bolipi.refine
+package app.whispr.refine
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -116,6 +116,16 @@ class RefinerTest {
     @Test fun capitals() {
         check("um, so i went. it was fun", "So I went. It was fun")
         check("एक दो.", "एक दो.", hi)
+    }
+
+    @Test fun refineTranslatedAppliesTargetRulesWithoutDeletingTranslatedWords() {
+        val custom = RefineOptions(language = "en", words = listOf(CustomWord("Shreeharsh", "Sri Harsha")))
+        assertEquals("My name is Shreeharsh.", refiner.refineTranslated("My name is Sri Harsha।", custom))
+        assertEquals("Good.", refiner.refineTranslated("good.", RefineOptions("en")))
+        assertEquals("Yes", refiner.refineTranslated("Yes.", chat))
+        assertEquals("No, actually it is Monday period.", refiner.refineTranslated("No, actually it is Monday period.", RefineOptions("en")))
+        assertEquals("I think so", refiner.refineTranslated("i think so.", RefineOptions("en", punctuation = false)))
+        assertEquals("Weather in Pune", refiner.refineTranslated("Weather in Pune.", RefineOptions("en", field = FieldKind.QUERY)))
     }
 
     @Test fun nothingIn() { check("", ""); check("  ", ""); check("...", "") }

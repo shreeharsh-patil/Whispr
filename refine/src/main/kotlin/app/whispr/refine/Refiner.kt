@@ -1,4 +1,4 @@
-package app.bolipi.refine
+package app.whispr.refine
 
 import kotlin.coroutines.cancellation.CancellationException
 
@@ -51,11 +51,28 @@ class Refiner(private val polisher: TextPolisher? = null) {
         Step({ true }, Pass::capitals),
     )
 
+    private val translatedSteps = listOf(
+        Step({ true }, Pass::customWords),
+        Step({ true }, Pass::profile),
+        Step({ true }, Pass::marks),
+        Step({ true }, Pass::capitals),
+    )
+
     fun refine(text: String, options: RefineOptions = RefineOptions()): String {
         val tokens = tokenize(unpairedQuote(text.trim()))
         if (tokens.isEmpty()) return ""
         val pass = Pass(tokens, options, Language.of(options.language))
         for (s in steps) if (s.on(options)) s.run(pass)
+        return render(pass.t).trim()
+    }
+
+    /** Formats translated output in the target language without re-applying spoken commands, fillers, or corrections. */
+    fun refineTranslated(text: String, options: RefineOptions = RefineOptions()): String {
+        val cleaned = text.replace('\u0964', if (options.language.startsWith("en")) '.' else '\u0964').trim()
+        val tokens = tokenize(unpairedQuote(cleaned))
+        if (tokens.isEmpty()) return ""
+        val pass = Pass(tokens, options, Language.of(options.language))
+        for (s in translatedSteps) if (s.on(options)) s.run(pass)
         return render(pass.t).trim()
     }
 

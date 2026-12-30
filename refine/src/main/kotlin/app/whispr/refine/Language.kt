@@ -1,4 +1,4 @@
-package app.bolipi.refine
+package app.whispr.refine
 
 internal enum class Mark(val text: String, val opening: Boolean = false) {
     FULL_STOP("."), COMMA(","), QUESTION("?"), EXCLAMATION("!"), COLON(":"), SEMICOLON(";"), ELLIPSIS("\u2026"),

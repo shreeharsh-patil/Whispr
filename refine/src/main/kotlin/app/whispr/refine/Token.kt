@@ -1,4 +1,4 @@
-package app.bolipi.refine
+package app.whispr.refine
 
 /** A word with the punctuation around it, so that steps can move or drop words without breaking the marks. */
 internal class Token(
