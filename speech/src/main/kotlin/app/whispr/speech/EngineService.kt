@@ -111,7 +111,7 @@ class EngineService : Service() {
         var samples = 0L
         var busy = 0L
         var peak = 0f
-        Dictation(shelf, languages, request.live && !request.economy, if (request.economy) 1 else 4).use { d ->
+        Dictation(shelf, languages, request.live && !request.economy, if (request.economy) 1 else 4, cancelled = { job != id }).use { d ->
             val bytes = ByteArray(CHUNK * 2)
             val pcm = FloatArray(CHUNK)
             FileInputStream(audio.fileDescriptor).use { input ->
@@ -195,6 +195,7 @@ class EngineService : Service() {
         private var lid: LanguageDetector? = null
         private val translations = LinkedHashMap<String, TranslationModel>()
         private var phrases = emptyList<String>()
+        private var stopped = false // guarded by `loaded`, as [cancel] comes from other threads
         private val automata = HashMap<Pair<SpeechModel, Int>, HotWords?>()
 
         fun prepare(request: EngineRequest) {
@@ -215,7 +216,7 @@ class EngineService : Service() {
             val file = File(path)
             if (!file.isFile) throw MissingPack(path)
             while (loaded.size >= 2) drop(loaded.keys.first())
-            SpeechModel(file, THREADS).also { synchronized(loaded) { loaded[path] = it } }
+            SpeechModel(file, THREADS).also { synchronized(loaded) { loaded[path] = it; it.cancel(stopped) } }
         }
 
         private fun drop(path: String) {
@@ -225,8 +226,9 @@ class EngineService : Service() {
         }
 
         fun translation(model: String, vocabulary: String): TranslationModel = synchronized(loaded) { translations[model] } ?: run {
-            while (translations.size >= 1) synchronized(loaded) { translations.remove(translations.keys.first()) }?.close()
-            TranslationModel(File(model), File(vocabulary), THREADS).also { synchronized(loaded) { translations[model] = it } }
+            // two: Hindi to Marathi goes through English, and loading both anew for every part of a text takes longer than the work
+            while (translations.size >= 2) synchronized(loaded) { translations.remove(translations.keys.first()) }?.close()
+            TranslationModel(File(model), File(vocabulary), THREADS).also { synchronized(loaded) { translations[model] = it; it.cancel(stopped) } }
         }
 
         override fun hotWords(model: SpeechModel, lang: Int): HotWords? =
@@ -236,6 +238,7 @@ class EngineService : Service() {
         override val languageDetector get() = lid ?: LanguageDetector(asset("tinylid.bin"), THREADS).also { lid = it }
 
         fun cancel(on: Boolean) = synchronized(loaded) {
+            stopped = on
             loaded.values.forEach { it.cancel(on) }
             translations.values.forEach { it.cancel(on) }
         }
