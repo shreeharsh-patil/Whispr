@@ -22,17 +22,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Knows where the text cursor is, shows the bubble there and types the result.
  *
- * It asks about the focused field only: its kind, app, name and position. What is written in it is read at one moment,
+ * It asks about the focused field only: its kind, app and name. What is written in it is read at one moment,
  * when a dictation is inserted, to put the text in the right place.
  */
 class DictationAccessibilityService : AccessibilityService() {
@@ -41,12 +43,15 @@ class DictationAccessibilityService : AccessibilityService() {
     private lateinit var inserter: Inserter
     private var look: Job? = null
 
-    private data class Focus(val node: AccessibilityNodeInfo, val app: String, val kind: FieldKind, val private: Boolean, val name: String, val place: Rect)
-    private val focus = MutableStateFlow<Focus?>(null)
-    /** Top edge of the keyboard, or null while there is none. */
-    private val keyboard = MutableStateFlow<Int?>(null)
+    private data class Focus(val node: AccessibilityNodeInfo, val app: String, val kind: FieldKind, val private: Boolean, val name: String)
+    /**
+     * [keyboard]: its top edge, or null while there is none. [blocked]: the field or the app in front must not see the
+     * bubble, not even in "always" mode.
+     */
+    private data class Screen(val focus: Focus? = null, val keyboard: Int? = null, val blocked: Boolean = false)
+    private val screen = MutableStateFlow(Screen())
     /** The field for which the user has sent the bubble away. */
-    private var dismissed: String? = null
+    private val dismissed = MutableStateFlow<AccessibilityNodeInfo?>(null)
 
     override fun onServiceConnected() {
         super.onServiceConnected()
@@ -55,18 +60,20 @@ class DictationAccessibilityService : AccessibilityService() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) setCacheEnabled(false)
         inserter = Inserter(this)
         bubble = Bubble(this, graph, scope, onStart = ::startDictation, onDismiss = {
-            dismissed = focus.value?.let(::id)
+            dismissed.value = screen.value.focus?.node
             refresh()
         })
         scope.launch {
-            combine(graph.settings.loaded, graph.controller.state, focus, keyboard, graph.trying) { s, state, f, k, trying ->
+            combine(graph.settings.loaded, graph.controller.state, screen, dismissed, graph.trying) { s, state, (f, k, blocked), dismissed, trying ->
                 val busy = state != DictationState.Idle
                 val on = s != null && (s.onboarded || trying) && s.bubbleOn
-                val wanted = on && f != null && id(f) != dismissed && (k != null || s.bubbleWhen == BubbleWhen.TEXT_FIELD)
+                val wanted = on && f != null && f.node != dismissed && (k != null || s.bubbleWhen == BubbleWhen.TEXT_FIELD)
                 val always = on && s.bubbleWhen == BubbleWhen.ALWAYS && dismissed == null
                 (busy || wanted || (always && !blocked)) to k
             }.collect { (show, k) -> bubble.place(show, k) }
         }
+        look?.cancel()
+        look = scope.launch { watch() }
         refresh()
     }
 
@@ -110,40 +117,55 @@ class DictationAccessibilityService : AccessibilityService() {
     private fun shutDown() {
         if (!running.value) return
         running.value = false
+        look?.cancel()
         graph.controller.cancel()
         bubble.close()
     }
 
-    /** Looks once things have settled: focus, keyboard and windows change in bursts. */
+    private val changed = Channel<Unit>(Channel.CONFLATED)
+
     private fun refresh() {
-        look?.cancel()
-        look = scope.launch {
+        changed.trySend(Unit)
+    }
+
+    /**
+     * Looks a moment after something has changed, and again when keyboards have slid in or out and slow apps are ready.
+     * Changes come in bursts. They never interrupt a look: on a busy phone none would ever be finished.
+     */
+    private suspend fun watch() {
+        changed.receive()
+        while (true) {
             delay(60)
             update()
-            delay(350) // keyboards slide in and out
-            update()
+            val more = LATER.any { wait ->
+                val news = withTimeoutOrNull(wait) { changed.receive() } != null
+                if (!news) update()
+                news
+            }
+            if (!more) changed.receive()
         }
     }
 
-    /** The app in front must not see the bubble even without a text field ("always" mode). */
-    private var blocked = false
-
     private suspend fun update() {
-        val (found, top, front) = withContext(Dispatchers.Default) {
+        val now = withContext(Dispatchers.Default) {
             val windows = windows
             val ime = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.let { w -> Rect().also(w::getBoundsInScreen) }
             val top = ime?.takeIf { it.height() > resources.displayMetrics.density * 80 }?.top
             val front = windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_APPLICATION && it.isFocused }?.root?.packageName?.toString().orEmpty()
-            Triple(look(), top, front)
+            val field = focusedField()
+            val found = field?.let(::describe)
+            // a field that is not for dictation, such as one for a password
+            Screen(found, top, (field != null && found == null) || FieldPolicy.isFinancial(front) || front in graph.settings.now.hiddenApps)
         }
-        blocked = FieldPolicy.isFinancial(front) || front in graph.settings.now.hiddenApps
-        if (dismissed != null && found?.let(::id) != dismissed && (found != null || graph.settings.now.bubbleWhen != BubbleWhen.ALWAYS)) dismissed = null
-        keyboard.value = top
-        focus.value = found
+        val found = now.focus
+        if (found?.node != dismissed.value && (found != null || graph.settings.now.bubbleWhen != BubbleWhen.ALWAYS)) dismissed.value = null
+        screen.value = now
     }
 
-    private fun look(): Focus? {
-        val node = focusedField() ?: return null
+    private fun look(): Focus? = focusedField()?.let(::describe)
+
+    /** Null if dictation must stay out of the field. */
+    private fun describe(node: AccessibilityNodeInfo): Focus? {
         val app = node.packageName?.toString() ?: return null
         val editor = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) inputMethod?.takeIf { it.currentInputStarted }?.currentInputEditorInfo?.takeIf { it.packageName == app } else null
         val facts = FieldFacts(
@@ -156,13 +178,11 @@ class DictationAccessibilityService : AccessibilityService() {
             hint = node.hintText?.toString().orEmpty() + " " + editor?.hintText?.toString().orEmpty(),
         )
         val kind = FieldPolicy.kind(facts, graph.settings.now.hiddenApps) ?: return null
-        return Focus(node, app, kind, FieldPolicy.isPrivate(facts.imeOptions), facts.viewId, Rect().also(node::getBoundsInScreen))
+        return Focus(node, app, kind, FieldPolicy.isPrivate(facts.imeOptions), facts.viewId)
     }
 
-    private fun id(f: Focus) = "${f.app}/${f.name}/${f.place.left}"
-
     private fun startDictation() {
-        val f = focus.value
+        val f = screen.value.focus
         graph.controller.start(object : TextTarget {
             override val field = f?.kind ?: FieldKind.TEXT
             override val private = f?.private == true
@@ -180,6 +200,7 @@ class DictationAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        private val LATER = longArrayOf(350, 1000)
         private val running = MutableStateFlow(false)
         /** Whether Android has the service connected right now. */
         val isRunning: StateFlow<Boolean> = running
