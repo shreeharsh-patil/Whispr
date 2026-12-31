@@ -33,16 +33,16 @@ Whispr is a private, 100% on-device multilingual voice dictation and translation
 
 - **Works in any app:** A floating accessibility overlay bubble (`DictationAccessibilityService`) appears beside your keyboard or focused text field without requiring `"Display over other apps"` permission. Also integrates with Android's system `RecognitionService` (`WhisprRecognitionService`).
 - **Custom C11 inference engine (`libwhispr_engine.so`):** Runs inside an isolated `:engine` process with hand-tuned `ARM64 NEON` (`dotprod`) and `x86_64 AVX2/FMA` quantized GEMM kernels—zero external ML runtime bloat.
-- **Automatic language detection & mid-speech switching:** Listen for up to **3 active languages** simultaneously. Combines Silero VAD and TinyLID with pairwise confidence scoring so close languages (like Hindi and Marathi) switch out of English reliably without flickering between each other.
-- **On-device neural translation:** Speak in Hindi, Marathi, Hinglish, Urdu, or any of the 22 supported speech languages and insert clean translated English (or any of 25 target languages) using quantized Mozilla Firefox Translations (Marian SSRU int8) models.
-- **Deterministic rule-based refinement (`:refine`):** Removes fillers and repeats, resolves self-corrections (`"Monday, actually Tuesday"` → `"Tuesday"`), expands spoken punctuation/commands (`"new line"`, `"question mark"`, `"नई लाइन"`), formats numbered lists, applies custom dictionary words, and adapts to writing profiles (**General**, **Messages**, **Email**, **Notes**, **Professional**).
-- **Privacy by design:** Audio stays in RAM only while dictating and is discarded immediately. Automatically hides on password fields, OTP/number inputs, incognito IME fields, and banking/payment apps. Cloud backup is disabled (`allowBackup="false"`), and network access is used solely for SHA-256-verified model downloads.
+- **Automatic language detection & mid-speech switching:** Listen for up to **3 active languages** simultaneously. The whole recording is weighed rather than single moments, so borrowed words and close languages (like Hindi and Marathi) are much less likely to tear a sentence apart.
+- **On-device neural translation:** Speak in Hindi, Marathi, Hinglish, Urdu, or any of the 20 supported speech languages and insert clean translated English (or any of 25 target languages) using quantized Mozilla Firefox Translations (Marian SSRU int8) models.
+- **Deterministic rule-based refinement (`:refine`):** In English, Hindi and Marathi, removes fillers and repeats, resolves self-corrections (`"Monday, actually Tuesday"` → `"Tuesday"`), expands spoken punctuation/commands (`"new line"`, `"question mark"`, `"नई लाइन"`), formats numbered lists, applies custom dictionary words, and adapts to writing profiles (**General**, **Messages**, **Email**, **Notes**, **Professional**).
+- **Privacy by design:** Audio stays in RAM only while dictating and is discarded immediately. Automatically hides on password fields, OTP/number inputs, and banking/payment apps; on Android 13 and later, what you dictate into incognito fields is not kept in the history. Cloud backup is disabled (`allowBackup="false"`), and network access is used solely for SHA-256-verified model downloads.
 
 ---
 
 ## System Architecture
 
-Whispr isolates native speech and translation inference in a dedicated `:engine` process connected over AIDL and an in-memory 16 kHz PCM pipe. If Android reclaims `:engine` under memory pressure, the main process preserves the buffered audio (`Tape`) and automatically retries without losing the user's recording.
+Whispr isolates native speech and translation inference in a dedicated `:engine` process connected over AIDL and an in-memory 16 kHz PCM pipe. If Android reclaims `:engine` under memory pressure, the main process preserves the buffered audio (`Tape`) and retries once with the same recording.
 
 ```mermaid
 flowchart TB
@@ -58,7 +58,7 @@ flowchart TB
     subgraph EngineProc["Isolated Engine Process (:engine)"]
         EngSvc["EngineService - AIDL Binder, Single Worker Thread, Model Shelf"]
         Dict["Dictation & Transcriber - Two-Pass Live + Full-Context Beam Search"]
-        LID["LanguageDetector - Pairwise Close-Language Scoring"]
+        LID["LanguageTrack + LanguageDetector - Languages of the Whole Recording"]
         MT["TranslationModel + SentencePiece Unigram Vocabulary"]
     end
 
@@ -111,9 +111,9 @@ sequenceDiagram
     loop 16 kHz mono audio chunks
         Bubble->>Eng: Stream PCM audio
         Eng->>Eng: Silero VAD + Live causal preview
-        Eng->>Eng: TinyLID pairwise check (1.0s / 1.5s / 3.0s & pauses)
-        alt Language changed mid-recording
-            Eng->>Eng: Commit prior segment & switch ASR voice
+        Eng->>Eng: LanguageTrack scores every 0.5 s of speech
+        alt Another view of which language was spoken where
+            Eng->>Eng: Write that stretch again in the right language
         end
         Eng-->>Ctrl: onText(committed, provisional, language)
         Ctrl-->>Bubble: Update live preview & badge (e.g. HI -> EN)
@@ -125,12 +125,12 @@ sequenceDiagram
     Eng-->>Ctrl: onResult(SpeechResult with SpeechParts)
 
     loop For each SpeechPart
-        alt Translation enabled & non-Latin source text
+        alt Translation enabled & spoken language differs from target
             Ctrl->>Ref: Pre-refine source (punctuation preserved for MT)
             Ctrl->>Eng: translate(source, Marian MT steps)
             Eng-->>Ctrl: Translated text
             Ctrl->>Ref: refineTranslated(target profile, dictionary, capitals)
-        else Same language or pure-Latin segment
+        else No translation needed
             Ctrl->>Ref: refineFully(language, field, profile)
         end
     end
@@ -143,26 +143,21 @@ sequenceDiagram
 
 ## Language Detection & Switching Strategy
 
-Instead of checking only the top single-language softmax probability (which fails when close languages like Hindi and Marathi split probability mass against English), Whispr evaluates **pairwise confidence against the active language** using TinyLID's built-in close-language graph:
+A second or two of speech says little about its language: Hindi with a borrowed word sounds like English, and Marathi like Hindi. So Whispr never decides from one piece. [`LanguageTrack`](speech/src/main/kotlin/app/whispr/speech/LanguageTrack.kt) scores overlapping 2 s windows, takes the course through them that explains all of them best (a change of language has a price), and keeps weighing it while the recording runs:
 
 ```mermaid
 flowchart LR
-    Audio["Voiced Speech Frames (Silero VAD)"] --> LID["TinyLID Softmax (79 Languages)"]
-    LID --> Dist["Normalize Over Active Candidates (up to 3)"]
-    Dist --> Check{"Compare Best vs Active Language"}
-
-    Check -->|"Unrelated pair (e.g. EN vs HI/MR)"| Unrel{"pActive <= 0.18 and pairwise >= 0.80"}
-    Check -->|"Close pair (e.g. HI vs MR)"| Close{"pairwise >= 0.88 and pBest >= 0.72"}
-
-    Unrel -->|"Yes"| Switch["Commit Prior Audio & Switch Voice"]
-    Unrel -->|"No"| Stay["Keep Active Language"]
-    Close -->|"Yes"| Switch
-    Close -->|"No"| Stay
-
-    Stay --> Empty{"Full-Context Decode Empty (>= 0.48s speech)?"}
-    Empty -->|"Yes"| Retry["Retry in Next Likeliest Candidate"]
-    Empty -->|"No"| Commit["Emit SpeechPart"]
+    Audio["Speech frames (Silero VAD)"] --> Win["Overlapping 2 s windows, every 0.5 s"]
+    Win --> LID["TinyLID scores for the chosen languages"]
+    LID --> Course["Cheapest course through all windows (close languages count as one)"]
+    Course --> Cut["Cut at the pause or quietest frame near a change"]
+    Cut --> Close["Close languages (Hindi, Marathi) told apart by the whole stretch"]
+    Close --> Agree{"Is the text written in these languages?"}
+    Agree -->|"Yes"| Keep["Keep it"]
+    Agree -->|"No"| Again["Write that stretch again in the right language"]
 ```
+
+The live text can therefore change while you talk, and the languages are checked again when the recording ends, before the text is inserted.
 
 ---
 
@@ -211,7 +206,7 @@ When translation is enabled, `Refiner.refineTranslated()` runs only target-safe 
 
 ## Supported Languages & Models
 
-### Speech Recognition Packs (22 Languages via TinyASR)
+### Speech Recognition Packs (20 Languages via TinyASR)
 
 | Pack | Languages | Approx. Size |
 |---|---|---|
@@ -309,7 +304,7 @@ Both `*.jks` and `keystore.properties` are excluded in [`.gitignore`](.gitignore
 ./gradlew :refine:test :speech:testDebugUnitTest :app:testDebugUnitTest
 ```
 
-To execute the native engine tests on desktop without a phone, compile the host shared library first:
+To execute the native engine tests on desktop without a phone, compile the host shared library first. The tests also need the model files in `models-cache/` and, for most speech tests, a folder of WAV clips passed as `-Pwhispr.clips=<folder>`; tests whose files are missing are skipped:
 
 ```bash
 ./speech/tools/build-host.sh
@@ -322,7 +317,7 @@ To execute the native engine tests on desktop without a phone, compile the host 
 
 - **Zero accounts, telemetry, or third-party trackers.**
 - **100% offline speech and translation** once model packs are installed (works in airplane mode).
-- **Sensitive field protection:** `FieldPolicy` suppresses the bubble on password inputs, numeric/OTP fields, private/incognito IME fields, and banking/payment apps.
+- **Sensitive field protection:** `FieldPolicy` suppresses the bubble on password inputs, numeric/OTP fields, and banking/payment apps. On Android 13 and later, text dictated into fields that ask keyboards not to learn (incognito) is not kept in the history.
 - **No cloud backup:** `android:allowBackup="false"` and strict `data_extraction_rules.xml` keep dictation history and custom dictionary entries strictly local.
 - **Pinned SHA-256 verification:** Every downloaded speech pack and translation model is hashed and verified before installation.
 
