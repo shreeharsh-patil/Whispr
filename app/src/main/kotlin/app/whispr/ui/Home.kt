@@ -111,4 +111,4 @@ fun Entry(e: HistoryEntry, onClick: () -> Unit) = Surface(onClick, Modifier.fill
 }
 
 @Composable
-fun whenAndWhat(e: HistoryEntry): String = DateUtils.getRelativeTimeSpanString(e.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() + " · " + (Catalog.language(e.language)?.name ?: e.language)
+fun whenAndWhat(e: HistoryEntry): String = DateUtils.getRelativeTimeSpanString(e.at, System.currentTimeMillis(), DateUtils.MINUTE_IN_MILLIS).toString() + " \u2013 " + (Catalog.language(e.language)?.name ?: e.language)

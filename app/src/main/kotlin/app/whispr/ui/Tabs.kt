@@ -58,10 +58,10 @@ fun Tabs(graph: Graph, settings: Settings) {
     val bar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val say: (String) -> Unit = { scope.launch { bar.currentSnackbarData?.dismiss(); bar.showSnackbar(it) } }
+    // always to the tab's first page: a kept one would bring back a page of the settings that was opened from Home
     fun go(t: Tab) = nav.navigate(t.name) {
-        popUpTo(nav.graph.findStartDestination().id) { saveState = true }
+        popUpTo(nav.graph.findStartDestination().id)
         launchSingleTop = true
-        restoreState = true
     }
     Scaffold(
         containerColor = MaterialTheme.colorScheme.background,
