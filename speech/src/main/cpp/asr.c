@@ -71,9 +71,9 @@ int asr_encode(AsrModel *m, const float *pcm, int n, int lang) {
     arena_reset(&m->ar, mk);
     return te;
 }
-int asr_search(AsrModel *m, int beam, const AsrBias *bias, const AsrToken **out) {
+int asr_search(AsrModel *m, int beam, const AsrBias *bias, float quiet, const AsrToken **out) {
     m->ntoks = 0;
-    if (m->enc_t) beam_search(m, m->enc, m->enc_t, m->enc_lang, beam, bias);
+    if (m->enc_t) beam_search(m, m->enc, m->enc_t, m->enc_lang, beam, bias, quiet);
     if (cancelled(m)) m->ntoks = 0;
     *out = m->toks;
     return m->ntoks;

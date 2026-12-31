@@ -91,7 +91,7 @@ typedef struct { int32_t *ctx; float *out, *h, *c; int lang, skip, run; } Dec;
 void dec_init(AsrModel *m, Dec *d, int lang);
 void dec_free(Dec *d);
 void greedy(AsrModel *m, const float *enc, int t, Dec *d, int frame0); /* appends to m->toks */
-void beam_search(AsrModel *m, const float *enc, int t, int lang, int beam, const AsrBias *b);
+void beam_search(AsrModel *m, const float *enc, int t, int lang, int beam, const AsrBias *b, float quiet);
 float head_prob(AsrModel *m, const float *enc, int t, int lang);
 void push_token(AsrModel *m, AsrToken t);
 #endif

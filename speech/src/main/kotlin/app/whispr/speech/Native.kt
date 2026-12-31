@@ -19,7 +19,7 @@ internal object Native {
     @JvmStatic external fun asrPieces(model: Long): ByteArray
     @JvmStatic external fun asrLangIds(model: Long, lang: Int): IntArray
     @JvmStatic external fun asrEncode(model: Long, pcm: FloatArray, n: Int, lang: Int): Int
-    @JvmStatic external fun asrSearch(model: Long, beam: Int, nodes: IntArray?, scores: FloatArray?, edges: IntArray?): IntArray
+    @JvmStatic external fun asrSearch(model: Long, beam: Int, nodes: IntArray?, scores: FloatArray?, edges: IntArray?, quiet: Float): IntArray
     @JvmStatic external fun asrHead(model: Long): Float
 
     @JvmStatic external fun streamNew(model: Long, lang: Int): Long

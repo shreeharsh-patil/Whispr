@@ -33,8 +33,9 @@ internal class SpeechModel(file: File, threads: Int) : Closeable {
     /** Runs the encoder over a finished stretch of audio and keeps its output for [search] and [finished]. */
     fun encode(pcm: FloatArray, n: Int, lang: Int): Int = Native.asrEncode(handle, pcm, n, lang)
 
-    fun search(beam: Int, hotWords: HotWords?): List<Token> =
-        tokens(Native.asrSearch(handle, beam, hotWords?.nodes, hotWords?.scores, hotWords?.edges))
+    /** [quiet]: how much likelier (in nats) than any words it must be that nothing was said for the answer to be empty. */
+    fun search(beam: Int, hotWords: HotWords?, quiet: Float = 0f): List<Token> =
+        tokens(Native.asrSearch(handle, beam, hotWords?.nodes, hotWords?.scores, hotWords?.edges, quiet))
 
     /** How sure the model is that the speaker had finished at the end of the encoded audio, or null if it cannot say. */
     fun finished(): Float? = Native.asrHead(handle).takeIf { it >= 0 }

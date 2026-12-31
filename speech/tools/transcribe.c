@@ -43,7 +43,7 @@ int main(int c, char **v) {
     printf("\nlive cost %.1f%% of real time, worst step %.0f ms\n", total / (ns / 16000.0) * 100, worst * 1e3);
     asr_stream_free(s);
     for (int beam = 1; beam <= 4; beam += 3) {
-        t0 = now(); int te = asr_encode(m, x, ns + tail, lang); double t1 = now(); int q = asr_search(m, beam, NULL, &t); double t2 = now();
+        t0 = now(); int te = asr_encode(m, x, ns + tail, lang); double t1 = now(); int q = asr_search(m, beam, NULL, 0, &t); double t2 = now();
         printf("full beam %d:", beam); show(m, t, q);
         printf("\nencode %.0f ms (%d frames), search %.0f ms, %.1fx real time\n", (t1 - t0) * 1e3, te, (t2 - t1) * 1e3, ns / 16000.0 / (t2 - t0));
     }

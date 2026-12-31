@@ -286,7 +286,7 @@ static void cand_push(Cand *c, int *n, int max, Cand x) {
     c[i] = x;
 }
 
-void beam_search(AsrModel *m, const float *enc, int t, int lang, int beam, const AsrBias *bias) {
+void beam_search(AsrModel *m, const float *enc, int t, int lang, int beam, const AsrBias *bias, float quiet) {
     beam = BL_MIN(beam, MAX_BEAM);
     if (bias && bias->nodes <= 1) bias = NULL;
     if (t == 0) return;
@@ -383,6 +383,7 @@ void beam_search(AsrModel *m, const float *enc, int t, int lang, int beam, const
     const Hyp *best = NULL;
     for (int i = 0; i < done.n; i++) {
         if (bias) done.v[i].logp -= bias->pending[done.v[i].bias];
+        if (!done.v[i].tok) done.v[i].logp -= quiet;
         if (!best || done.v[i].logp > best->logp) best = &done.v[i];
     }
     if (best && best->tok && !cancelled(m)) {

@@ -36,8 +36,9 @@ void asr_set_cancel(AsrModel *m, const volatile int32_t *flag);
 /* Full-context pass in two steps, so one encoder run can serve both the end-of-turn head and the search.
  * asr_encode returns the number of 40 ms output frames (0: too short or cancelled) and keeps them in the model. */
 int asr_encode(AsrModel *m, const float *pcm, int n, int lang);
-/* Decodes what asr_encode kept: beam search, or greedy for beam 1. *out is owned by the model until its next call. */
-int asr_search(AsrModel *m, int beam, const AsrBias *bias, const AsrToken **out);
+/* Decodes what asr_encode kept: beam search, or greedy for beam 1. *out is owned by the model until its next call.
+ * quiet: how much likelier (nats) than any text it must be that nothing was said before nothing is written. */
+int asr_search(AsrModel *m, int beam, const AsrBias *bias, float quiet, const AsrToken **out);
 /* P(the speaker has finished) for what asr_encode kept, or -1 without the head. */
 float asr_head(AsrModel *m);
 

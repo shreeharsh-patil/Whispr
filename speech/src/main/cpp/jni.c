@@ -96,7 +96,7 @@ FN(jint, asrEncode)(JNIEnv *e, jclass c, jlong h, jfloatArray pcm, jint n, jint 
     return t;
 }
 /* nodes: first, count, fail per node; scores: pending, output per node; edges: token, node per edge. All NULL: no bias */
-FN(jintArray, asrSearch)(JNIEnv *e, jclass c, jlong h, jint beam, jintArray nodes, jfloatArray scores, jintArray edges) {
+FN(jintArray, asrSearch)(JNIEnv *e, jclass c, jlong h, jint beam, jintArray nodes, jfloatArray scores, jintArray edges, jfloat quiet) {
     UNUSED;
     AsrBias b = {0};
     jint *nd = NULL, *ed = NULL;
@@ -114,7 +114,7 @@ FN(jintArray, asrSearch)(JNIEnv *e, jclass c, jlong h, jint beam, jintArray node
             if (ok) b = (AsrBias){n, nd, nd + n, nd + 2 * n, sc, sc + n, ed, ed + k};
         }
     }
-    const int n = asr_search(MODEL(h)->m, beam, b.nodes ? &b : NULL, &t);
+    const int n = asr_search(MODEL(h)->m, beam, b.nodes ? &b : NULL, quiet, &t);
     jintArray a = tokens(e, t, n);
     if (nd) (*e)->ReleaseIntArrayElements(e, nodes, nd, JNI_ABORT);
     if (sc) (*e)->ReleaseFloatArrayElements(e, scores, sc, JNI_ABORT);
