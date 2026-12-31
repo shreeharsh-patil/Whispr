@@ -115,7 +115,7 @@ class DictationController(
             Effect.SHOW_BRIEFLY, Effect.SHOW_LONGER -> {
                 finished()
                 show = scope.launch {
-                    delay(if (effect == Effect.SHOW_BRIEFLY) 900 else 2600)
+                    delay(if (effect == Effect.SHOW_BRIEFLY) 900 else 4000)
                     send(Event.Shown)
                 }
             }

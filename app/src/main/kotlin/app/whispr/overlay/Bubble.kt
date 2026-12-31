@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.core.animation.doOnEnd
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -131,7 +132,7 @@ class Bubble(
         if (glide?.isRunning == true) return
         val p = placement()
         val b = bubbleBox(p)
-        val box = if (wide) p.card(px(BubbleMetrics.CARD_WIDTH), px(BubbleMetrics.cardHeight(settings.livePreview)), b, settings.bubbleRight, keyboard) else b
+        val box = if (wide) p.card(px(BubbleMetrics.CARD_WIDTH), px(BubbleMetrics.cardHeight(settings.livePreview, service.resources.configuration.fontScale)), b, settings.bubbleRight, keyboard) else b
         look.right = settings.bubbleRight
         look.anchor = (b.y + b.h / 2 - box.y).toFloat()
         move(r, box)
@@ -167,6 +168,8 @@ class Bubble(
         lp.gravity = Gravity.TOP or Gravity.LEFT
         lp.title = "Whispr bubble"
         lp.windowAnimations = 0
+        // the system would let the window slide to its new place while its content is there already: the drop would jump
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) lp.setCanPlayMoveAnimation(false)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) lp.fitInsetsTypes = 0
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) lp.layoutInDisplayCutoutMode = LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
         wide = look.open
@@ -201,10 +204,10 @@ class Bubble(
         when (e.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 if (look.open || wide) return false
+                gesture.down(e.rawX, e.rawY) // first, or the end of the glide would put the bubble elsewhere
                 glide?.cancel()
                 val lp = r.layoutParams as LayoutParams
                 grab = Box(lp.x, lp.y, lp.width, lp.height)
-                gesture.down(e.rawX, e.rawY)
                 graph.controller.getReady()
                 val hold = settings.talkMode == TalkMode.HOLD
                 rest = scope.launch {
@@ -271,6 +274,11 @@ class Bubble(
             duration = 220
             interpolator = DecelerateInterpolator()
             addUpdateListener { if (root === r) move(r, Box(it.animatedValue as Int, lp.y, lp.width, lp.height)) }
+            doOnEnd {
+                glide = null
+                // the keyboard may have come or gone meanwhile; if the new place is not saved yet, saving it does this
+                if (root === r && !gesture.active && settings.bubbleRight == right && settings.bubbleY == share) layout()
+            }
             start()
         }
         scope.launch { graph.settings.update { it.copy(bubbleRight = right, bubbleY = share) } }

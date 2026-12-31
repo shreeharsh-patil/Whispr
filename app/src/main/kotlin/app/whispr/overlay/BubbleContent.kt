@@ -73,8 +73,9 @@ object BubbleMetrics {
     const val PAD = 6
     const val CARD_WIDTH = 330
     private const val CONTROLS = 72
-    private const val PREVIEW = 56
-    fun cardHeight(preview: Boolean) = 2 * PAD + CONTROLS + if (preview) PREVIEW else 0
+    /** Two lines of text and the room above and below them, for the font size chosen in Android. */
+    fun previewHeight(fontScale: Float) = 16 + (40 * fontScale.coerceAtLeast(1f)).toInt()
+    fun cardHeight(preview: Boolean, fontScale: Float) = 2 * PAD + CONTROLS + if (preview) previewHeight(fontScale) else 0
 }
 
 /** The bubble and the card it opens into, drawn as one shape that grows out of the edge of the screen. */
@@ -171,7 +172,7 @@ private fun Card(look: BubbleLook, s: DictationState, settings: Settings, modifi
     ) {
         val message = message(s, look)
         if (settings.livePreview) {
-            Box(Modifier.fillMaxWidth().height(56.dp).padding(start = 20.dp, end = 20.dp, top = 12.dp), contentAlignment = Alignment.TopStart) {
+            Box(Modifier.fillMaxWidth().height(BubbleMetrics.previewHeight(LocalDensity.current.fontScale).dp).padding(start = 20.dp, end = 20.dp, top = 12.dp), contentAlignment = Alignment.TopStart) {
                 if (message != null) Line(message, Color.White, live = true)
                 else Preview(s)
             }
@@ -194,7 +195,7 @@ private fun Card(look: BubbleLook, s: DictationState, settings: Settings, modifi
                     }
                     val code = raw.substringBefore('-')
                     val to = settings.translateTo.takeIf { it.isNotEmpty() && it != code }
-                    if (code.isNotEmpty() && (to != null || settings.languages.size > 1)) Text(code.uppercase() + to?.let { " → ${it.uppercase()}" }.orEmpty(), maxLines = 1, softWrap = false, color = Ink.faint, fontSize = 13.sp, fontFamily = Anek)
+                    if (code.isNotEmpty() && (to != null || settings.languages.size > 1)) Text(code.uppercase() + to?.let { " → ${it.uppercase()}" }.orEmpty(), maxLines = 1, softWrap = false, color = Ink.faint, fontSize = with(LocalDensity.current) { 13.dp.toSp() }, fontFamily = Anek)
                 }
                 if (s is DictationState.Listening) RoundButton(R.drawable.ic_check, stringResource(R.string.finish), Ink.drop, onDone)
                 else Spacer(Modifier.size(48.dp))
@@ -215,7 +216,7 @@ private fun Preview(s: DictationState) {
     }
     if (t.text.isEmpty()) return Line(stringResource(if (s is DictationState.Listening) R.string.listening else R.string.writing), Ink.faint)
     // only the end fits; cut at a word so that it does not jitter
-    val chars = 78 * minOf(1f, LocalWindowInfo.current.containerSize.width / LocalDensity.current.density / BubbleMetrics.CARD_WIDTH)
+    val chars = 78 / LocalDensity.current.fontScale.coerceAtLeast(1f) * minOf(1f, LocalWindowInfo.current.containerSize.width / LocalDensity.current.density / BubbleMetrics.CARD_WIDTH)
     val guess = t.provisional.tail(chars.toInt())
     val firm = t.committed.tail(chars.toInt() - guess.length)
     Text(
