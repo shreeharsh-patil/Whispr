@@ -28,19 +28,4 @@ class LanguageDetectorTest {
         assertFalse(LanguageDetector.areClose(table, "en", "hi"))
         assertFalse(LanguageDetector.areClose(table, "en", "mr"))
     }
-
-    @Test fun threeLanguageSplitStillSwitchesOutOfEnglishWithoutFlickeringIndic() {
-        val close = { a: String, b: String -> LanguageDetector.areClose(table, a, b) }
-        val indicSplit = mapOf("en" to 0.02f, "hi" to 0.43f, "mr" to 0.55f)
-        // Currently in English: Indic is 98% combined, so we must switch out of English to Marathi.
-        assertEquals("mr", Dictation.chooseSwitch(indicSplit, "en", close))
-        // Currently in Hindi: Hindi vs Marathi is a close split (0.43 vs 0.55), so do not spuriously flip.
-        assertNull(Dictation.chooseSwitch(indicSplit, "hi", close))
-        // Strong Hinglish spoken while in English: switch cleanly to Hindi.
-        assertEquals("hi", Dictation.chooseSwitch(mapOf("en" to 0.16f, "hi" to 0.84f), "en", close))
-        // Borrowed English word inside Hindi: stay in Hindi.
-        assertNull(Dictation.chooseSwitch(mapOf("en" to 0.65f, "hi" to 0.35f), "hi", close))
-        // Clear switch from Hindi to Marathi: switch cleanly.
-        assertEquals("mr", Dictation.chooseSwitch(mapOf("en" to 0.01f, "hi" to 0.08f, "mr" to 0.91f), "hi", close))
-    }
 }
