@@ -126,6 +126,12 @@ class PackStore(
         synchronized(jobs) {
             if (jobs[pack.id]?.isActive == true || isReady(pack)) return
             jobs[pack.id] = scope.launch(io) {
+                // Whoever sees the failure may try again at once, so this job must be out of the way by then. One that was
+                // stopped may only notice when its connection times out, and has nothing to say any more.
+                fun failed(why: PackProblem) {
+                    val mine = synchronized(jobs) { (jobs[pack.id] === coroutineContext[Job]).also { if (it) jobs.remove(pack.id) } }
+                    if (mine) set(pack, PackState.Failed(why))
+                }
                 try {
                     dir.mkdirs()
                     block(coroutineContext[Job])
@@ -134,9 +140,9 @@ class PackStore(
                     throw e
                 } catch (e: Problem) {
                     if (e.why == PackProblem.DAMAGED) part(pack).delete()
-                    set(pack, PackState.Failed(e.why))
+                    failed(e.why)
                 } catch (e: IOException) {
-                    set(pack, PackState.Failed(if (dir.usableSpace < 1_000_000) PackProblem.NO_SPACE else PackProblem.OFFLINE))
+                    failed(if (dir.usableSpace < 1_000_000) PackProblem.NO_SPACE else PackProblem.OFFLINE)
                 }
             }
         }
