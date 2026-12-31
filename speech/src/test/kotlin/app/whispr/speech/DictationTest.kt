@@ -55,7 +55,7 @@ class DictationTest {
                 report.close()
                 println("short phrases in the second language: $right of $of recognised as such, $empty without words though something was said")
                 assertTrue("$right of $of", right >= 42)
-                assertTrue("$empty empty", empty <= 6)
+                assertTrue("$empty empty", empty <= 1)
             }
         }
         loaded.values.forEach { it.close() }
